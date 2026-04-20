@@ -1,0 +1,13 @@
+.env
+venv/
+__pycache__/
+*.pyc
+temp_audio/
+*.wav
+*.mp3
+.azure/
+check_zip/
+check_zip2/
+deploy.zip
+deploy_fixed.zip
+project_review.zip

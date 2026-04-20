@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Voice-Powered Memo Analyzer</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #f0f2f5; color: #333; padding: 20px; }
+        .container { max-width: 800px; margin: 0 auto; }
+        h1 { text-align: center; margin-bottom: 24px; color: #1a1a2e; }
+        .input-section { background: #fff; border-radius: 12px; padding: 24px; margin-bottom: 20px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
+        .input-section h2 { margin-bottom: 16px; font-size: 18px; }
+        .btn { padding: 10px 20px; border: none; border-radius: 8px; cursor: pointer; font-size: 15px; font-weight: 600; margin: 4px; }
+        .btn-record { background: #e74c3c; color: #fff; }
+        .btn-record.recording { background: #c0392b; animation: pulse 1s infinite; }
+        .btn-stop { background: #555; color: #fff; }
+        .btn-submit { background: #2980b9; color: #fff; }
+        .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+        @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.6; } }
+        input[type="file"] { margin: 10px 0; }
+        #status { margin-top: 12px; font-style: italic; color: #666; }
+        .results { display: none; }
+        .result-card { background: #fff; border-radius: 12px; padding: 20px; margin-bottom: 16px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
+        .result-card h3 { margin-bottom: 12px; color: #2c3e50; }
+        .transcript-text { background: #f8f9fa; padding: 12px; border-radius: 8px; line-height: 1.6; }
+        .tag { display: inline-block; background: #3498db; color: #fff; padding: 4px 10px; border-radius: 16px; margin: 3px; font-size: 13px; }
+        table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+        th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid #eee; }
+        th { background: #f8f9fa; font-weight: 600; }
+        .sentiment-badge { display: inline-block; padding: 6px 16px; border-radius: 20px; color: #fff; font-weight: 600; font-size: 14px; }
+        .sentiment-positive { background: #27ae60; }
+        .sentiment-neutral { background: #7f8c8d; }
+        .sentiment-negative { background: #e74c3c; }
+        audio { width: 100%; margin-top: 8px; }
+        .error { color: #e74c3c; font-weight: 600; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Voice-Powered Memo Analyzer</h1>
+
+        <div class="input-section">
+            <h2>Record or Upload a Memo</h2>
+            <div>
+                <button id="recordBtn" class="btn btn-record" onclick="toggleRecording()">Record</button>
+                <button id="stopBtn" class="btn btn-stop" onclick="stopRecording()" disabled>Stop</button>
+            </div>
+            <p style="margin: 12px 0 4px; font-size: 14px; color: #888;">— or upload a file —</p>
+            <input type="file" id="fileInput" accept=".wav,.mp3,.ogg,.webm">
+            <br>
+            <button id="submitBtn" class="btn btn-submit" onclick="submitAudio()" disabled>Submit</button>
+            <div id="status"></div>
+        </div>
+
+        <div class="results" id="results">
+            <div class="result-card">
+                <h3>Transcript</h3>
+                <div class="transcript-text" id="transcript"></div>
+                <p style="margin-top:8px; font-size:13px; color:#888;">
+                    Confidence: <span id="confidence"></span> | Duration: <span id="duration"></span>s | Language: <span id="language"></span>
+                </p>
+            </div>
+
+            <div class="result-card">
+                <h3>Key Phrases</h3>
+                <div id="keyPhrases"></div>
+            </div>
+
+            <div class="result-card">
+                <h3>Named Entities</h3>
+                <table>
+                    <thead><tr><th>Text</th><th>Category</th><th>Confidence</th></tr></thead>
+                    <tbody id="entities"></tbody>
+                </table>
+            </div>
+
+            <div class="result-card">
+                <h3>Sentiment</h3>
+                <div id="sentiment"></div>
+            </div>
+
+            <div class="result-card">
+                <h3>Summary Audio</h3>
+                <p id="summaryText" style="margin-bottom:8px; font-size:14px; color:#555;"></p>
+                <audio id="audioPlayer" controls></audio>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let mediaRecorder = null;
+        let audioChunks = [];
+        let audioBlob = null;
+
+        function toggleRecording() {
+            navigator.mediaDevices.getUserMedia({ audio: true }).then(stream => {
+                mediaRecorder = new MediaRecorder(stream);
+                audioChunks = [];
+
+                mediaRecorder.ondataavailable = e => audioChunks.push(e.data);
+                mediaRecorder.onstop = () => {
+                    audioBlob = new Blob(audioChunks, { type: "audio/webm" });
+                    document.getElementById("status").textContent = "Recording captured. Ready to submit.";
+                    document.getElementById("submitBtn").disabled = false;
+                    stream.getTracks().forEach(t => t.stop());
+                };
+
+                mediaRecorder.start();
+                document.getElementById("recordBtn").classList.add("recording");
+                document.getElementById("recordBtn").textContent = "Recording...";
+                document.getElementById("recordBtn").disabled = true;
+                document.getElementById("stopBtn").disabled = false;
+                document.getElementById("status").textContent = "Recording...";
+            }).catch(err => {
+                document.getElementById("status").innerHTML = '<span class="error">Microphone access denied: ' + err.message + '</span>';
+            });
+        }
+
+        function stopRecording() {
+            if (mediaRecorder && mediaRecorder.state !== "inactive") {
+                mediaRecorder.stop();
+            }
+            document.getElementById("recordBtn").classList.remove("recording");
+            document.getElementById("recordBtn").textContent = "Record";
+            document.getElementById("recordBtn").disabled = false;
+            document.getElementById("stopBtn").disabled = true;
+        }
+
+        document.getElementById("fileInput").addEventListener("change", function() {
+            if (this.files.length > 0) {
+                audioBlob = this.files[0];
+                document.getElementById("status").textContent = "File selected: " + this.files[0].name;
+                document.getElementById("submitBtn").disabled = false;
+            }
+        });
+
+        async function submitAudio() {
+            if (!audioBlob) return;
+
+            document.getElementById("submitBtn").disabled = true;
+            document.getElementById("status").textContent = "Processing... this may take a moment.";
+            document.getElementById("results").style.display = "none";
+
+            const formData = new FormData();
+            formData.append("audio", audioBlob, "recording.webm");
+
+            try {
+                const response = await fetch("/process", { method: "POST", body: formData });
+                const data = await response.json();
+
+                if (data.error) {
+                    document.getElementById("status").innerHTML = '<span class="error">Error: ' + data.error + '</span>';
+                    return;
+                }
+
+                document.getElementById("transcript").textContent = data.transcript || "No transcript";
+                document.getElementById("confidence").textContent = data.confidence || "N/A";
+                document.getElementById("duration").textContent = data.duration_seconds || "N/A";
+                document.getElementById("language").textContent = data.language || "N/A";
+
+                const phrasesDiv = document.getElementById("keyPhrases");
+                phrasesDiv.innerHTML = "";
+                (data.key_phrases || []).forEach(p => {
+                    const span = document.createElement("span");
+                    span.className = "tag";
+                    span.textContent = p;
+                    phrasesDiv.appendChild(span);
+                });
+
+                const entitiesBody = document.getElementById("entities");
+                entitiesBody.innerHTML = "";
+                (data.entities || []).forEach(e => {
+                    const row = document.createElement("tr");
+                    row.innerHTML = `<td>${e.text}</td><td>${e.category}${e.subcategory ? ' / ' + e.subcategory : ''}</td><td>${e.confidence}</td>`;
+                    entitiesBody.appendChild(row);
+                });
+
+                const sentDiv = document.getElementById("sentiment");
+                const label = data.sentiment?.label || "unknown";
+                sentDiv.innerHTML = `<span class="sentiment-badge sentiment-${label}">${label}</span>
+                    <p style="margin-top:8px; font-size:13px;">Positive: ${data.sentiment?.scores?.positive} | Neutral: ${data.sentiment?.scores?.neutral} | Negative: ${data.sentiment?.scores?.negative}</p>`;
+
+                document.getElementById("summaryText").textContent = data.summary_text || "";
+                if (data.audio_base64) {
+                    document.getElementById("audioPlayer").src = "data:audio/mp3;base64," + data.audio_base64;
+                }
+
+                document.getElementById("results").style.display = "block";
+                document.getElementById("status").textContent = "Done!";
+            } catch (err) {
+                document.getElementById("status").innerHTML = '<span class="error">Request failed: ' + err.message + '</span>';
+            } finally {
+                document.getElementById("submitBtn").disabled = false;
+            }
+        }
+    </script>
+</body>
+</html>
